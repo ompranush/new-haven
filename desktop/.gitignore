@@ -1,0 +1,4 @@
+target/
+.godot/
+.DS_Store
+dist/
