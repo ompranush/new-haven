@@ -2,9 +2,15 @@
 
 A single-player Godot 4.8 desktop prototype with a Rust simulation. The Streamlit project one level up is independent. The desktop game has its own save format and artwork.
 
+## Names in the valley
+
+The river towns have a fictional late-medieval European setting. Founders and successors draw from the same pool of 80 given names. A separate random sequence keeps name selection independent of villages, ambitions and behaviour. Different world seeds create different rosters. Players can still name arrivals freely.
+
+The first load of a version 1 world updates generated resident names. Player names, personal writing and past records stay as entered, so older records may refer to a previous name. After the next save the world uses version 2 and requires this build or newer.
+
 ## First five minutes
 
-Watch Arjun try to get ahead in Earth. Select his counterpart with **Meet them** and look at their Profile. Go back to Arjun, recommend an action in **Talk** and arrange who should meet him next. The recommendation affects the next round. An invalid attempt can fail publicly and cost money or trust. Use **Stories** to compare your favourites and view council news.
+Watch Ines try to get ahead in Earth in the opening world. Select their counterpart with **Meet them** and look at their Profile. Go back to Ines, recommend an action in **Talk** and arrange who should meet him next. The recommendation affects the next round. An invalid attempt can fail publicly and cost money or trust. Use **Stories** to compare your favourites and view council news.
 
 Choose **Villages** to visit another stretch of river. **Arrival** adds up to two original residents per village. Their chosen ambition persists for their lifetime. Turn on Ruthless for a less scrupulous default strategy. Set Faith and name a religion to start recruiting. Free text is passed to Ollama only. In Instinct mode the structured choices drive decisions.
 

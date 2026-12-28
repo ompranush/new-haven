@@ -7,10 +7,106 @@ const MOVES: [&str; 12] = [
     "Trade", "Swindle", "Invest", "Preach", "Collect", "Organise", "Share", "Campaign", "Dam",
     "Study", "Irrigate", "Work",
 ];
-const NAMES: [&str; 20] = [
-    "Arjun", "Mira", "Leela", "Tavi", "Neha", "Ravi", "Ren", "Jaya", "Ira", "Suri", "Nila", "Dev",
-    "Mara", "Asha", "Jin", "Rani", "Vera", "Noor", "Kai", "Ishan",
+// A mixed late-medieval trading valley. Keep the naming stream separate
+// from both the economy RNG and the character's temperament/goal index.
+const NAMES: &[&str] = &[
+    "Aldwin",
+    "Beatrice",
+    "Hugh",
+    "Matilda",
+    "Giles",
+    "Agnes",
+    "Martin",
+    "Cecily",
+    "Edmund",
+    "Joan",
+    "Walter",
+    "Alice",
+    "Geoffrey",
+    "Isabel",
+    "Simon",
+    "Margery",
+    "Thomas",
+    "Avice",
+    "Anselm",
+    "Eleanor",
+    "Gervase",
+    "Maud",
+    "Nicholas",
+    "Emma",
+    "Roland",
+    "Clara",
+    "Hugo",
+    "Sabine",
+    "Friedrich",
+    "Greta",
+    "Otto",
+    "Elisabet",
+    "Konrad",
+    "Hilde",
+    "Pieter",
+    "Katrin",
+    "Willem",
+    "Adelheid",
+    "Jan",
+    "Liesbeth",
+    "Etienne",
+    "Aline",
+    "Guillaume",
+    "Yvette",
+    "Raoul",
+    "Jeanne",
+    "Pierre",
+    "Alix",
+    "Gautier",
+    "Blanche",
+    "Henri",
+    "Colette",
+    "Laurent",
+    "Adele",
+    "Louis",
+    "Marion",
+    "Lorenzo",
+    "Lucia",
+    "Pietro",
+    "Bianca",
+    "Matteo",
+    "Giovanna",
+    "Domenico",
+    "Rosa",
+    "Francesco",
+    "Elena",
+    "Tommaso",
+    "Chiara",
+    "Marco",
+    "Caterina",
+    "Paolo",
+    "Franca",
+    "Ferrando",
+    "Ines",
+    "Rodrigo",
+    "Leonor",
+    "Diego",
+    "Teresa",
+    "Sancho",
+    "Constanza",
 ];
+
+fn next_name(state: &mut u32, residents: &[Citizen]) -> String {
+    // A full pass always finds a free name with a population cap of 30.
+    *state = state.wrapping_mul(747796405).wrapping_add(2891336453);
+    let start = (*state >> 8) as usize % NAMES.len();
+    for offset in 0..NAMES.len() {
+        let candidate = NAMES[(start + offset) % NAMES.len()];
+        if !residents
+            .iter()
+            .any(|p| p.name.eq_ignore_ascii_case(candidate))
+        {
+            return candidate.into();
+        }
+    }
+    unreachable!("name pool must exceed resident cap")
+}
 const TOWNS: [&str; 5] = ["Earth", "Air", "Sky", "Fire", "Water"];
 #[derive(Serialize, Deserialize, Clone, Debug)]
 struct Citizen {
@@ -55,7 +151,7 @@ impl Citizen {
     fn new(i: usize, town: usize) -> Self {
         let goal = GOALS[i % 5];
         Self {
-            name: NAMES[i % 20].into(),
+            name: String::new(),
             town,
             age: 22 + (i * 7 % 26) as u32,
             goal: goal.into(),
@@ -160,6 +256,8 @@ struct Town {
 #[derive(Serialize, Deserialize, Debug, Clone)]
 struct World {
     version: u32,
+    #[serde(default)]
+    naming_seed: u32,
     round: u32,
     seed: u32,
     people: Vec<Citizen>,
@@ -174,10 +272,11 @@ struct World {
 impl World {
     fn new(seed: u32) -> Self {
         let mut w = Self {
-            version: 1,
+            version: 2,
+            naming_seed: seed ^ 0xb017dc39,
             round: 0,
             seed,
-            people: (0..20).map(|i| Citizen::new(i, i / 4)).collect(),
+            people: Vec::with_capacity(30),
             towns: (0..5)
                 .map(|i| Town {
                     name: TOWNS[i].into(),
@@ -195,6 +294,11 @@ impl World {
             appointments: vec![],
             answer: String::new(),
         };
+        for i in 0..20 {
+            let mut c = Citizen::new(i, i / 4);
+            c.name = next_name(&mut w.naming_seed, &w.people);
+            w.people.push(c);
+        }
         w.schedule();
         w
     }
@@ -510,14 +614,17 @@ impl World {
                 if c.age >= 68 && (r % 8 == 0 || c.age >= 85) {
                     let mut heir = Citizen::new((r % 20) as usize, c.town);
                     heir.gen = c.gen + 1;
-                    heir.name = format!("{} {}", NAMES[r as usize % 20], i + 1);
+                    // Pick after copying the estate so the prior name stays reserved.
                     heir.age = 18;
                     heir.faith = c.faith.clone();
                     heir.money = c.money / 2;
                     heir.shops = c.shops / 2;
+                    let previous = c.name.clone();
+                    let age = c.age;
+                    heir.name = next_name(&mut self.naming_seed, &self.people);
                     let s = format!(
                         "{} died aged {}. {} inherited half the estate.",
-                        c.name, c.age, heir.name
+                        previous, age, heir.name
                     );
                     self.people[i] = heir;
                     for p in &mut self.people {
@@ -568,9 +675,9 @@ impl World {
         let c = &mut self.people[i];
         match get("cmd") {
             "load" => {
-                let w: World =
+                let mut w: World =
                     serde_json::from_value(v["world"].clone()).map_err(|_| "Unreadable world")?;
-                if w.version != 1
+                if !(1..=2).contains(&w.version)
                     || !(20..=30).contains(&w.people.len())
                     || w.towns.len() != 5
                     || w.people.iter().any(|p| {
@@ -579,6 +686,17 @@ impl World {
                     || w.towns.iter().any(|t| t.leader >= w.people.len())
                 {
                     return Err("Invalid world".into());
+                }
+                if w.version == 1 {
+                    // Never search/replace player prose. Archived memories keep the
+                    // names recorded when those events took place.
+                    w.naming_seed = w.seed ^ 0xb017dc39;
+                    for i in 0..w.people.len() {
+                        if !w.people[i].custom {
+                            w.people[i].name = next_name(&mut w.naming_seed, &w.people);
+                        }
+                    }
+                    w.version = 2;
                 }
                 *self = w;
             }
@@ -835,6 +953,37 @@ mod tests {
         assert_eq!(w.people[0].peer, 3);
         assert_eq!(w.people[3].peer, 0);
         assert!(w.appointments.is_empty());
+    }
+    #[test]
+    fn names_survive_succession_and_old_saves() {
+        let mut w = World::new(42);
+        let same = World::new(42);
+        let other = World::new(43);
+        assert_eq!(w.people[0].name, same.people[0].name);
+        assert_ne!(w.people[0].name, other.people[0].name);
+        assert_eq!(w.seed, same.seed);
+        w.command(json!({"cmd":"create","goal":"Wealth","name":"My choice"}))
+            .unwrap();
+        w.version = 1;
+        w.people[0].name = "Old occupant".into();
+        w.command(json!({"cmd":"load","world":w})).unwrap();
+        assert_eq!(w.people[20].name, "My choice");
+        assert_eq!(w.version, 2);
+        let before = w.people[0].name.clone();
+        assert_ne!(before, "Old occupant");
+        w.command(json!({"cmd":"load","world":w})).unwrap();
+        assert_eq!(w.people[0].name, before);
+        for c in &mut w.people {
+            c.age = 84;
+        }
+        w.round = 36;
+        w.dawn();
+        assert_ne!(w.people[0].name, before);
+        let mut seen = std::collections::HashSet::new();
+        for c in &w.people {
+            assert!(NAMES.contains(&c.name.as_str()));
+            assert!(seen.insert(c.name.clone()));
+        }
     }
     #[test]
     fn endurance() {
