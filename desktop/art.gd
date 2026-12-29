@@ -272,6 +272,14 @@ func build():
 	draw_part(Vector3(0, -.68, 48), Vector3(350, .4, 350), "75a65d")
 	for t in 5:
 		village(t)
+	# Continue the river past both navigable edges.
+	for end in [-30, 126]:
+		draw_part(Vector3(-10, -.4, end), Vector3(7, .35, 36), "339dae")
+		for i in 155:
+			var x = rng.randf_range(-26, 32)
+			if x > -6 or x < -14:
+				tree(x, end + rng.randf_range(-17.8, 17.8), rng.randf_range(.8, 1.65))
+	bake()
 	sun = DirectionalLight3D.new()
 	add_child(sun)
 	sun.rotation_degrees = Vector3(-48, -36, 0)

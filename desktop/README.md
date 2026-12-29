@@ -1,6 +1,6 @@
 # New Haven · The river towns
 
-A single-player Godot 4.8 desktop prototype with a Rust simulation. The Streamlit project one level up is independent. The desktop game has its own save format and artwork.
+A Godot 4.8 desktop game with a Rust simulation, a private save and player-hosted co-op. The Streamlit project one level up is independent. The desktop game has its own save format and artwork.
 
 ## Names in the valley
 
@@ -10,17 +10,32 @@ The first load of a version 1 world updates generated resident names. Player nam
 
 ## First five minutes
 
-Watch Ines try to get ahead in Earth in the opening world. Select their counterpart with **Meet them** and look at their Profile. Go back to Ines, recommend an action in **Talk** and arrange who should meet him next. The recommendation affects the next round. An invalid attempt can fail publicly and cost money or trust. Use **Stories** to compare your favourites and view council news.
+The private world starts paused on the Valley tab. The left column compares village stocks, the centre is a live 3D map, and the right panel controls the selected village. The bottom feed links each incident to the affected person or town. Click **1×** to run or **Next turn** to move one phase at a time.
 
-Choose **Villages** to visit another stretch of river. **Arrival** adds up to two original residents per village. Their chosen ambition persists for their lifetime. Turn on Ruthless for a less scrupulous default strategy. Set Faith and name a religion to start recruiting. Free text is passed to Ollama only. In Instinct mode the structured choices drive decisions.
+1. Select **Water** in the left column. Repair its broken mill for 14 gold. Harvest improves by four sacks per dawn and the blades turn when time advances.
+2. Select **Fire** and **Send by river** to move six grain downstream. The transfer costs no treasury gold.
+3. Open **Economy** to fund crops or recruit a settler. Each resident consumes two grain per dawn. Shortages cost households money and mobilise political opposition.
+4. Use **Council** to change water allocation. A dam helps this village at every downstream village's expense. **Powers** lets you test a drought, rain or flood. Look for changes in the water column and the selected town's harvest.
+5. Keep every village fed for six consecutive dawns to earn 36 gold. A storm damages a mill each season. Watch the crisis reports and the lowest-stock shortcut.
+6. Select a resident on the map to follow them. **Talk** allows a recommendation or an invitation. **Home** returns to the village view. Drag to pan and right-drag to orbit.
 
-Click a citizen to follow. Tab cycles, F releases or resumes the camera, T opens conversation and Space pauses. Scroll to zoom, drag with the right button to orbit and middle button to pan. Menus pause simulation time. A new day has three encounters. A year is 12 days. Every three days a petition interrupts time until resolved. Council elections use influence and trust. Stalls earn five coins a day, up to 25 stalls. A majority can levy a dividend. Dams divert water from every downstream village. Canals improve local fields. Both need renewal.
+## Shared play
+
+Open **Private world** in the top bar. On one computer choose **Host public world**. Up to seven other participants can choose **Join public world** using that host's reachable IP address. Use the same build and a trusted local network. The session uses ENet on UDP 23758. Anyone able to reach the host can join, see shared character details and spend common resources. There are no accounts, private access codes, public discovery service or hosted cloud instance. Keep personal information out of shared characters.
+
+The host controls speed, petitions and direct conversations. Guests can follow residents, change policies, fund projects and exercise powers. Shared time continues through menus. Unanswered shared petitions expire at the end of their day. Leaving restores the private valley. The host saves the public world separately at `user://shared-valley.json` and must remain online for the session to run.
+
+## Residents
+
+Choose another village on the left to visit another stretch of river. **Arrival** adds up to two original residents per village. Their chosen ambition persists for their lifetime. Turn on Ruthless for a less scrupulous default strategy. Set Faith and name a religion to start recruiting. Free text is passed to Ollama only. In Instinct mode the structured choices drive decisions.
+
+Click a citizen to follow. Tab cycles, F releases or resumes the camera, T opens conversation and Space pauses. Scroll to zoom, drag with the right button to orbit and middle button to pan. Menus pause private time. A new day has three encounters. A year is 12 days. Every three days a petition appears. Private time pauses at the deadline until a decision is made. Council elections use influence and trust. Stalls earn five coins a day, up to 25 stalls. A majority can levy a dividend. Dams divert water from every downstream village. Canals improve local fields. Both need renewal.
 
 ## Local AI
 
 Start Ollama and install a local model with `ollama pull qwen3:4b`. Enter that name in **Settings / Help**, then enable local AI for the session. A lighter option is `qwen3:0.6b`. The model and Ollama are separate downloads. Use a local model if you require offline inference.
 
-The game calls only the local Ollama generate endpoint on port 11434. It sends the character's instructions, recent memories, relevant state and the player's question. One request runs at once. Automatic planning rotates among watched residents and arrivals. Replies can plan one to four moves from the engine's twelve supported verbs. Rust checks the moves. The engine resolves actions in the world, including failures. AI plans are advisory, with explicit player recommendations taking priority. Expired requests, invalid responses and unavailable models count as misses in Profile. Slower hardware benefits from 1× speed or pause. In-world speech bubbles are authored responses to the actual encounter. Use Talk for free-text model conversation.
+For AI the game calls the local Ollama generate endpoint on port 11434. It sends the character's instructions, recent memories, relevant state and the player's question. One request runs at once. Automatic planning rotates among watched residents and arrivals. Replies can plan one to four moves from the engine's twelve supported verbs. Rust checks the moves. The engine resolves actions in the world, including failures. AI plans are advisory, with explicit player recommendations taking priority. Expired requests, invalid responses and unavailable models count as misses in Profile. Slower hardware benefits from 1× speed or pause. In-world speech bubbles are authored responses to the actual encounter. Use Talk for free-text model conversation.
 
 ## Build and test
 
@@ -32,15 +47,21 @@ touch target/.gdignore
 godot --headless --import
 cargo test --release
 godot --headless -- --smoke
+godot --headless -- --smoke --clicks
 godot
 ```
 
 On Apple Silicon run `bash build-mac.sh` with Godot.app in Applications and the matching export templates installed. Set GODOT to override the executable. This creates an ad hoc signed local app in dist. A public release would require Apple signing and notarisation. The Rust executable must be next to the exported Godot executable. Source builds on Linux use the same Cargo and Godot commands above. Optional integration check with Ollama running and qwen3:0.6b installed: `godot --headless -- --smoke --ai`. Check the AI count separately from the UI smoke result.
 
-The simulation process communicates via newline-delimited JSON on private pipes. It advances at encounter boundaries. One bounded snapshot crosses the pipe per command, never per render frame. The save at `user://valley-1.json` is replaced at dawn, on request and on exit. It holds up to 30 resident slots, seven memories per resident and 36 news entries. A successor reuses the same slot. An optional catch-up on return simulates one round per 20 minutes away, capped at nine rounds and interrupted by petitions.
+The simulation process communicates via newline-delimited JSON on private pipes. It advances at encounter boundaries. One bounded snapshot crosses the pipe per command, never per render frame. The game reads an earlier `user://valley-1.json` if needed and leaves that file intact. The new save at `user://valley-2.json` is replaced at dawn, on request and on exit. It holds up to 30 resident slots, seven memories per resident and 36 news entries. A successor reuses the same slot. An optional catch-up in Settings on return simulates one round per 20 minutes away, capped at nine rounds and interrupted by petitions.
 
 ## Experiments and limits
 
 Run `target/release/haven --experiment > bench/experiment.csv` for ten seeds, six treatments and 50 compressed years each. All runs use Instinct. The control works routinely. The intervention changes one initial resident's goal and the faith treatment also assigns a new creed. The first citizen starts at age 22. Attempts, failures and peak cash end at that individual's death. Followers and village metrics are measured at the end. The mortality lottery, permanent household slots and a four-person starting village limit what the results can establish. These are balancing probes, not evidence about real societies.
 
 This build focuses on following residents and changing their next encounters. Villages share water but meetings are local. An heir is a replacement resident, without a family tree. Faith is affiliation, recruitment and patronage. Full doctrines, autonomous wars, procedural institutions, migration, embedded inference, audio and multi-save timelines are future work. The sim uses stylised accounting and scripted fallback strategies. A model cannot invent executable mechanics.
+
+
+## Regression checks
+
+The click test drives the interface through mouse events. It checks village selection, repairs, purchases, weather and following. For a shared-world check start `godot --headless -- --smoke --host-test` and then `godot --headless -- --smoke --join-test` within two seconds on the same machine. The host should report 28 grain and the guest should return to its own 18. Tests skip disk saves. Always check the output for assertion errors.
