@@ -26,6 +26,10 @@ const GOALS = ["Wealth", "Faith", "Equality", "Power", "Discovery"]
 const LEGACY_FILE = "user://valley-1.json"
 const FILE = "user://valley-2.json"
 var art = Art.new()
+var courier = preload("res://courier.gd").new()
+var equipment = []
+var hint
+var hovered = -1
 var cam = Camera3D.new()
 var ui = CanvasLayer.new()
 var actors = []
@@ -177,6 +181,8 @@ func _ready():
 	ring.material_override = m
 	add_child(ring)
 	make_ui()
+	add_child(courier)
+	courier.setup(self)
 	add_child(request)
 	request.timeout = 90
 	request.request_completed.connect(received)
@@ -187,7 +193,7 @@ func _ready():
 	if restoring:
 		notice("Welcome back   ·   Choose a speed or take a turn")
 	if demo:
-		change_speed(1)
+		play_demo()
 	elif shot or smoke:
 		run_checks()
 
@@ -231,6 +237,9 @@ func click_check(x, y):
 
 func run_checks():
 	await get_tree().process_frame
+	if OS.get_cmdline_user_args().has("--courier"):
+		await check_courier()
+		return
 	if OS.get_cmdline_user_args().has("--clicks"):
 		change_speed(0)
 		await get_tree().process_frame
@@ -326,8 +335,6 @@ func run_checks():
 	else:
 		change_speed(0)
 		clock = 1
-		for i in actors.size():
-			actors[i].position = destination(i)
 		home()
 		for i in 7:
 			await get_tree().process_frame
@@ -377,21 +384,135 @@ func _exit_tree():
 		io.store_line("quit")
 
 
+# Partners share the location booked by the simulation. Approach from
+# separate lanes, then work, exchange goods or debate face to face.
+const STOPS = [
+	Vector2(-5.04, -.65),
+	Vector2(.18, -.93),
+	Vector2(4.38, -.94),
+	Vector2(7.6, 1.66),
+	Vector2(9.18, 1.43)
+]
+
+
 func destination(i):
 	var c = w.people[i]
-	return Vector3(-4 + c.site * 4 + c.side * .88, .06, c.town * 24 + .36 + c.side * .21)
+	var p = STOPS[int(c.site)]
+	return Vector3(p.x + c.side * .87, .06, c.town * 24 + p.y + c.side * .23)
 
 
 func spawn():
 	while actors.size() < w.people.size():
 		var i = actors.size()
 		var a = art.actor(i)
+		var c = w.people[i]
 		actors.append(a)
 		a.position = destination(i)
 		if not w.meeting:
-			a.position.x = clamp(a.position.x + (-1 if a.position.x > 3 else 1) * 4, -5, 13)
-			a.position.z += .6
-		a.rotation.y = -w.people[i].side * 1.38
+			var start = [
+				Vector2(-4, 3.4),
+				Vector2(.25, -1.25),
+				Vector2(6.9, -1.1),
+				Vector2(8.6, 1.74),
+				Vector2(4, 2.16),
+				Vector2(9, .18)
+			][i % 6]
+			a.position = Vector3(start.x, .06, 24 * c.town + start.y)
+		a.rotation.y = -c.side * 1.38 if w.meeting else .3
+		var hand = a.get_child(3)
+		var tool = Node3D.new()
+		hand.add_child(tool)
+		art.piece(tool, Vector3(0, -.4, .18), Vector3(.06, .08, 1.07), "874223")
+		art.piece(tool, Vector3(0, -.4, .69), Vector3(.41, .1, .32), "728795", 4)
+		var book = art.piece(hand, Vector3(0, -.53, .05), Vector3(.4, .32, .12), "fff4cc")
+		var coin = art.piece(hand, Vector3(0, -.55, .06), Vector3(.27, .11, .27), GOLD, 2)
+		equipment.append([tool, book, coin])
+
+
+func errand(c):
+	var place = Vector2(7.9, -1.29)
+	match c.action:
+		"Work":
+			place = Vector2(2.65, 2.14)
+		"Dam", "Irrigate":
+			place = Vector2(-4.81, 2.34)
+		"Study", "Preach":
+			place = Vector2(6.72, -3.55)
+		"Trade", "Swindle", "Invest":
+			place = Vector2(4.46, -1.16)
+		"Share", "Collect":
+			place = Vector2(12.7, -1.38)
+		"Campaign", "Organise":
+			place = Vector2(-3.86, -3.45)
+	return Vector3(place.x + .44 * c.side, .06, 24 * c.town + place.y)
+
+
+func resident_step(i, dt, delta):
+	var a = actors[i]
+	var c = w.people[i]
+	var dest = destination(i)
+
+	var delay = fmod(i * .447 + w.round * .27, .84)
+	var stride = 3.81 + fmod(i * .314, .82)
+	var swing = 0.
+	var preparing = false
+	if not w.meeting:
+		var stop = errand(c)
+		var spare = duration - clock - (stop.distance_to(dest) + .75) / stride
+		if spare > .15 and clock < 3.15 and a.position.distance_to(stop) < (spare - .12) * stride:
+			dest = stop
+			preparing = true
+	var diff = dest - a.position
+	var walking = diff.length() > .025
+	var working = not walking and (w.meeting or preparing)
+	var phase = (clock - delay) * stride * 2.67
+	var motion = sin(clock * 4.1 + i * 1.86)
+	var digging = c.action in ["Work", "Dam", "Irrigate"]
+	var preaching = c.action in ["Study", "Preach"]
+	var trading = c.action in ["Trade", "Swindle", "Share", "Collect", "Invest"]
+	var tools = equipment[i]
+	tools[0].visible = digging
+	tools[1].visible = preaching
+	tools[2].visible = working and trading and clock > 1.25 and clock < 3.55
+	if walking and (clock >= delay or w.meeting):
+		var target = dest
+		if absf(a.position.z - 24 * c.town) > 2.1 and absf(diff.x) > 1.1:
+			target = Vector3(
+				a.position.x, .06, 24 * c.town + sign(a.position.z - 24 * c.town) * 1.52
+			)
+		elif absf(diff.x) > 2.1 and absf(a.position.z - 24 * c.town) < 2.1:
+			target = Vector3(dest.x, .06, c.town * 24 + c.side * .53 + sin(i + clock) * .21)
+		var direction = target - a.position
+		a.position = a.position.move_toward(target, dt * stride)
+		a.rotation.y = lerp_angle(
+			a.rotation.y, atan2(direction.x, direction.z), minf(1., delta * 11)
+		)
+		swing = sin(phase) * .61
+	elif not walking:
+		var facing = 0. if digging else (-c.side * 1.31 if c.peer != i else .15)
+		if preparing and not digging:
+			facing = PI
+		elif int(c.site) == 0 and digging:
+			facing = -1.55
+		a.rotation.y = lerp_angle(a.rotation.y, facing, minf(1., delta * 8))
+	a.get_child(0).rotation.x = swing
+	a.get_child(1).rotation.x = -swing
+	a.get_child(2).rotation.x = -swing
+	a.get_child(3).rotation.x = swing
+	a.rotation.x = 0
+	if working:
+		if digging:
+			a.rotation.x = .21 + .22 * motion
+			a.get_child(3).rotation.x = -.82 + .83 * motion
+		elif preaching:
+			a.get_child(3).rotation.x = -1.42
+			a.get_child(2).rotation.x = -1.61 + .64 * motion
+		elif trading:
+			a.get_child(3).rotation.x = -.31 - 1.14 * clampf(1.7 - absf(clock - 2.4), 0, 1)
+		else:
+			a.get_child(2).rotation.x = -.93 + .58 * motion
+			a.get_child(3).rotation.x = -1.31 - .57 * motion
+	a.scale.y = 1 + sin(t * 3 + i) * .012
 
 
 func advance():
@@ -445,34 +566,13 @@ func _process(delta):
 			else:
 				advance()
 	for i in actors.size():
-		var a = actors[i]
-		var c = w.people[i]
-		var dest = destination(i)
-		var diff = dest - a.position
-		var walking = diff.length() > .02
-		var swing = 0.0
-		if walking:
-			var waypoint = dest
-			if abs(diff.x) > 1.8:
-				waypoint = Vector3(dest.x, a.position.y, c.town * 24 + sign(diff.x) * .95)
-				a.position.z = move_toward(a.position.z, waypoint.z, dt * 2)
-			a.position = a.position.move_toward(waypoint, dt * 3.65)
-			a.rotation.y = lerp_angle(a.rotation.y, atan2(diff.x, diff.z), min(1., delta * 12))
-			swing = sin(clock * 10) * .58
-		else:
-			a.rotation.y = lerp_angle(
-				a.rotation.y, -c.side * 1.36 if c.peer != i else .1, min(1., delta * 9)
-			)
-		a.get_child(0).rotation.x = swing
-		a.get_child(1).rotation.x = -swing
-		a.get_child(2).rotation.x = -swing
-		a.get_child(3).rotation.x = (
-			swing if walking or not w.meeting else -.68 + .47 * sin(5 * clock + i)
-		)
-		a.scale.y = 1 + sin(t * 3 + i) * .012
+		resident_step(i, dt, delta)
+	courier.tick(minf(delta, .1))
 	for j in 5:
 		if not rules.data.broken[j]:
 			art.mills[j].rotation.z += .51 * dt
+			if courier.working and courier.job == "mill" and courier.town == j:
+				art.mills[j].rotation.z += delta * 3.0
 	for boat in art.boats:
 		boat.rotation.z = .08 * sin(t * 1.7)
 	var p = actors[selected].position
@@ -508,7 +608,37 @@ func _process(delta):
 			cam.unproject_position(actors[other].position + Vector3.UP * 2.2)
 			- Vector2(reply.size.x / 2, 104)
 		)
+	courier.overlay()
+	var cursor = get_viewport().get_mouse_position()
+	hovered = (
+		resident_at(cursor)
+		if (
+			not is_instance_valid(popup)
+			and Rect2(262, 140, 862, 440).has_point(cursor)
+			and get_viewport().gui_get_hovered_control() == null
+		)
+		else -1
+	)
+	hint.visible = hovered >= 0 and not dragging
+	if hint.visible:
+		var citizen = w.people[hovered]
+		hint.text = citizen.name + "   ·   " + citizen.action + "   /   Follow"
+		hint.reset_size()
+		hint.position = Vector2(
+			clampf(cursor.x - hint.size.x * .5, 265, 1126 - hint.size.x), maxf(cursor.y - 84, 139)
+		)
 	toast.visible = t < expires
+
+
+func resident_at(pos):
+	var best = INF
+	var idx = -1
+	for i in actors.size():
+		var d = pos.distance_to(cam.unproject_position(actors[i].position + Vector3.UP))
+		if d < best and d < maxf(23., 910 / zoom):
+			idx = i
+			best = d
+	return idx
 
 
 func _input(e):
@@ -539,6 +669,8 @@ func _unhandled_input(e):
 				yaw -= .3
 			KEY_E:
 				yaw += .3
+			KEY_R:
+				courier.interact()
 			KEY_T:
 				public_talk()
 	if is_instance_valid(popup):
@@ -582,15 +714,7 @@ func _unhandled_input(e):
 			MOUSE_BUTTON_WHEEL_DOWN:
 				zoom = min(32., zoom + 1.5)
 			MOUSE_BUTTON_LEFT:
-				var best = INF
-				var idx = -1
-				for i in actors.size():
-					var d = e.position.distance_to(
-						cam.unproject_position(actors[i].position + Vector3.UP)
-					)
-					if d < best and d < max(23., 910 / zoom):
-						idx = i
-						best = d
+				var idx = resident_at(e.position)
 				if idx >= 0:
 					choose(idx)
 				else:
@@ -779,6 +903,8 @@ func make_ui():
 	press(timebar, "Next turn", 333, 9, 109, 39, next_turn)
 	ticker = txt(timebar, "", 474, 17, 16, MILK, 705)
 	pending_btn = press(timebar, "Council", 1198, 9, 224, 39, petition, true)
+	hint = tag(INK, MILK, 14)
+	hint.visible = false
 	nameplate = tag(INK, GOLD, 15)
 	bubble = tag(MILK, INK, 17)
 	reply = tag(MILK, INK, 17)
@@ -1170,6 +1296,7 @@ func refresh():
 	bubble.reset_size()
 	reply.text = w.people[c.peer].name + "   ·   " + c.reply
 	reply.reset_size()
+	courier.update()
 	sidebar()
 	overview()
 	bottom()
@@ -1338,6 +1465,8 @@ func rebuild():
 	for a in actors:
 		a.queue_free()
 	actors = []
+	equipment.clear()
+	courier.town = -1
 	spawn()
 	clock = 0
 	tab = 0
@@ -1518,6 +1647,8 @@ func location_at(pos):
 	var z = loc.z - index * 24
 	if index != town_id():
 		select_town(index)
+	if mode == "private" and not follow and courier.walk_to(loc):
+		return
 	if x < -5:
 		switch_tab(3)
 	elif z > 2 and x > 8:
@@ -1538,7 +1669,7 @@ func notice(text):
 		return
 	toast.text = text
 	toast.reset_size()
-	toast.position = Vector2(720 - toast.size.x / 2, 120)
+	toast.position = Vector2(720 - toast.size.x / 2, 146)
 	expires = t + 4
 
 
@@ -1967,7 +2098,7 @@ func settings():
 		16
 	)
 	para(
-		"Start with 1× or Next turn. Drag to pan, right-drag to orbit, pinch or scroll to zoom. Space pauses. Select a resident to follow and press T to talk. F returns to the map.",
+		"In private play, click or use WASD to move, even on pause. Gold actions walk you to work. R interacts nearby. Drag to pan, right-drag to orbit, scroll to zoom. Space pauses. Click a resident to follow, T to talk, F to return.",
 		MILK,
 		17
 	)
@@ -2001,6 +2132,8 @@ func confirm_reset():
 			for a in actors:
 				a.queue_free()
 			actors = []
+			equipment.clear()
+			courier.town = -1
 			pins = [0]
 			selected = 0
 			away = 0
@@ -2124,3 +2257,64 @@ func received(_result, code, _headers, bytes):
 	if j.message != "" and is_instance_valid(chatbox) and selected == j.id:
 		chatbox.text = msg
 	refresh()
+
+
+func use_sign(id):
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var b = courier.buttons[id]
+	assert(b.visible, "Missing sign " + id)
+	var pt = b.get_rect().get_center()
+	await click_check(pt.x, pt.y)
+	assert(courier.job == id, "Sign click missed " + id)
+	while courier.walking or courier.working:
+		await get_tree().process_frame
+
+
+func check_courier():
+	change_speed(0)
+	await get_tree().process_frame
+	var road = cam.unproject_position(Vector3(-1.35, .05, 1.42))
+	await click_check(road.x, road.y)
+	assert(courier.walking)
+	await use_sign("reap")
+	assert(courier.cargo == "wheat" and art.wheat[0].scale.y < .2)
+	select_town(4)
+	courier.order("mill")
+	assert(tab == 2 and courier.job == "" and courier.cargo == "wheat")
+	select_town(0)
+	await use_sign("mill")
+	assert(courier.cargo == "flour")
+	await use_sign("ship")
+	assert(rules.data.stock[4] == 11 and not courier.ripe())
+	select_town(1)
+	await use_sign("reap")
+	await use_sign("mill")
+	await use_sign("sell")
+	assert(rules.data.gold == 81)
+	select_town(2)
+	await use_sign("reap")
+	await use_sign("mill")
+	rules.data.stock[2] = 60
+	await use_sign("store")
+	assert(courier.cargo == "flour" and rules.data.stock[2] == 60)
+	rules.data.stock[2] = 13
+	await use_sign("store")
+	assert(rules.data.stock[2] == 21 and courier.cargo == "")
+	for i in 6:
+		advance()
+	assert(courier.ripe() and art.wheat[0].scale.y > .99)
+	print("COURIER PASSED")
+	get_tree().quit()
+
+
+func play_demo():
+	change_speed(1)
+	await get_tree().create_timer(.8).timeout
+	await use_sign("reap")
+	await get_tree().create_timer(.4).timeout
+	await use_sign("mill")
+	await get_tree().create_timer(1.25).timeout
+	await use_sign("ship")
+	await get_tree().create_timer(1.6).timeout
+	get_tree().quit()

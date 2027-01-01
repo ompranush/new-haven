@@ -2,6 +2,24 @@
 
 A Godot 4.8 desktop game with a Rust simulation, a private save and player-hosted co-op. The Streamlit project one level up is independent. The desktop game has its own save format and artwork.
 
+## Play with an existing Mac install
+
+This pack targets the Apple Silicon Valley build with the Godot 4.8 engine and its matching Rust helper. Quit any open copy of the game. Leave New Haven.app in Applications. Extract New-Haven-Play.zip into a permanent folder, keep both files together, open Play-New-Haven.command and choose **Play**. The launcher starts the game with a separate pack and the existing private save. Launching New Haven.app on its own still opens the previous game.
+
+**Play** runs offline. **Check for updates** contacts the public desktop/living-valley branch on GitHub for a checksum. If it differs, the launcher downloads the replacement pack, checks its SHA-256 and asks before installing executable scripts. Only install updates if you trust the branch. The checksum detects a damaged download, and shares the same source as the pack. A failed check leaves the last pack in place. The launcher is an unsigned shell script. The app and its Rust executable stay untouched. Updates that require a different engine or Rust helper need a new build.
+
+To revert, quit the game and move current.pck out of ~/Library/Application Support/New Haven Updates/valley-v2/ to use the bundled version again. That directory also contains previous.pck after an update. Save data is separate, in ~/Library/Application Support/Godot/app_userdata/New Haven/. Do not run two versions against the same save at once.
+
+## Take a delivery
+
+While paused, find the courier in the green hat. Click the road or move with WASD. A gold action sends the courier to that location and does the work on arrival. R interacts with a nearby destination or resident. Moving manually interrupts the current journey. Select a citizen to follow, then Home to resume playing the courier.
+
+1. Click **Harvest wheat** in the field. The field stays cut until dawn. You can harvest once per village per day.
+2. Click **Mill wheat**. If the mill is broken, repair it in Economy or take the crop to another village using the left panel.
+3. Deliver flour to the bins for up to eight food locally, use the bridge to deliver up to six food to the village with the lowest stock, or sell at the market for nine treasury gold. Each choice consumes the sack. A full granary leaves the sack in hand.
+
+The selected village is where the courier appears. Cargo travels with you and is saved after each completed job. The courier is only available in private play. Shared sessions keep their existing management controls.
+
 ## Names in the valley
 
 The river towns have a fictional late-medieval European setting. Founders and successors draw from the same pool of 80 given names. A separate random sequence keeps name selection independent of villages, ambitions and behaviour. Different world seeds create different rosters. Players can still name arrivals freely.
@@ -48,6 +66,7 @@ godot --headless --import
 cargo test --release
 godot --headless -- --smoke
 godot --headless -- --smoke --clicks
+godot --headless --fixed-fps 12 -- --smoke --courier
 godot
 ```
 
@@ -65,3 +84,14 @@ This build focuses on following residents and changing their next encounters. Vi
 ## Regression checks
 
 The click test drives the interface through mouse events. It checks village selection, repairs, purchases, weather and following. For a shared-world check start `godot --headless -- --smoke --host-test` and then `godot --headless -- --smoke --join-test` within two seconds on the same machine. The host should report 28 grain and the guest should return to its own 18. Tests skip disk saves. Always check the output for assertion errors.
+
+
+## Maintaining the Mac pack
+
+From desktop, export with Godot 4.8 and keep the Rust protocol compatible with the installed Valley release. Run the tests above before publishing. Commit both release files together on desktop/living-valley after verifying the exported pack. The launcher always checks this branch.
+
+```sh
+mkdir -p ../releases
+godot --headless --export-pack Mac ../releases/valley.pck
+shasum -a 256 ../releases/valley.pck | awk '{print $1}' > ../releases/valley.sha256
+```

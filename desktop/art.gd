@@ -3,6 +3,7 @@ extends Node3D
 var groups = {}
 var shapes = {}
 var mills = []
+var wheat = []
 var boats = []
 var dams = []
 var mill_walls = []
@@ -218,6 +219,8 @@ func village(t):
 	piece(hub, Vector3.ZERO, Vector3(.54, .54, .54), WOOD, 1)
 	for i in 12:
 		draw_part(Vector3(.45 + i * .66, .08, z + 6), Vector3(.62, .16, 5.5), "aa6b39")
+	bake()
+	for i in 12:
 		for j in 14:
 			draw_part(
 				Vector3(.45 + i * .66, .4, z + 3.5 + .38 * j),
@@ -225,10 +228,21 @@ func village(t):
 				["e4a433", "ffc944", "f7d05d"][rng.randi_range(0, 2)],
 				4
 			)
+	bake()
+	wheat.append(get_child(-1))
 	for j in 11:
+		if j == 5:
+			continue
 		draw_part(Vector3(-.2 + j * .86, .38, z + 2.65), Vector3(.13, .77, .15), WOOD)
 	for j in 2:
-		draw_part(Vector3(4, .26 + j * .33, z + 2.65), Vector3(8.85, .08, .11), "ac693b")
+		for x in [1.42, 6.76]:
+			draw_part(Vector3(x, .26 + j * .33, z + 2.65), Vector3(3.65, .08, .11), "ac693b")
+	# Grain bins outside the storehouse
+	for x in [11.45, 12.5, 13.55]:
+		draw_part(Vector3(x, .45, z - 2.85), Vector3(.91, .9, .91), WOOD, 2)
+		draw_part(Vector3(x, .87, z - 2.85), Vector3(.82, .28, .82), "fac462", 1)
+		for y in [.23, .72]:
+			draw_part(Vector3(x, y, z - 2.85), Vector3(.95, .09, .95), "44423a", 2)
 	for i in 130:
 		draw_part(
 			Vector3(rng.randf_range(-5, 14), .04, z + rng.randf_range(-1.63, 1.63)),
@@ -301,7 +315,7 @@ func build():
 func actor(i):
 	var a = Node3D.new()
 	add_child(a)
-	var coat = COATS[i % COATS.size()]
+	var coat = "139988" if i == 99 else COATS[i % COATS.size()]
 	var skin = SKINS[i % 5]
 	var hair = ["402825", "392625", "623527", "a64721", "222333"][i % 5]
 	for side in [-1, 1]:
@@ -325,7 +339,12 @@ func actor(i):
 	for s in [-1, 1]:
 		piece(a, Vector3(s * .144, 1.38, .335), Vector3(.071, .107, .064), "211f2d", 1)
 		piece(a, Vector3(s * .37, 1.33, 0), Vector3(.125, .17, .14), skin, 1)
-	if i % 3 == 0:
+	if i == 99:
+		piece(a, Vector3(0, 1.72, 0), Vector3(1.12, .1, 1.12), "103e4b", 2)
+		piece(a, Vector3(0, 1.91, 0), Vector3(.74, .42, .74), "15c3a4", 4)
+		piece(a, Vector3(0, 1.82, 0), Vector3(.74, .11, .74), "ffda64", 2)
+		piece(a, Vector3(-.26, 2.15, .04), Vector3(.16, .64, .14), "fff5df", 1).rotation.z = .5
+	elif i % 3 == 0:
 		piece(a, Vector3(0, 1.73, 0), Vector3(1.08, .09, 1.08), "efb759", 2)
 		piece(a, Vector3(0, 1.84, 0), Vector3(.68, .28, .68), "d69735", 4)
 	elif i % 3 == 1:
