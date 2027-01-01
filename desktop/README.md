@@ -4,11 +4,13 @@ A Godot 4.8 desktop game with a Rust simulation, a private save and player-hoste
 
 ## Play with an existing Mac install
 
-This pack targets the Apple Silicon Valley build with the Godot 4.8 engine and its matching Rust helper. Quit any open copy of the game. Leave New Haven.app in Applications. Extract New-Haven-Play.zip into a permanent folder, keep both files together, open Play-New-Haven.command and choose **Play**. The launcher starts the game with a separate pack and the existing private save. Launching New Haven.app on its own still opens the previous game.
+The old launcher passed a pack path that the Valley release engine rejects. Quit any open copy of New Haven and keep the original Apple Silicon Valley build in Applications. Unzip New-Haven-Launcher-Fix.zip and replace only Play-New-Haven.command in the New-Haven-Play folder. Keep the original valley.pck. Double-click the replacement launcher and choose **Play**. The launcher also looks for the original pack in ~/Desktop/New-Haven-Play if it is missing beside the script.
 
-**Play** runs offline. **Check for updates** contacts the public desktop/living-valley branch on GitHub for a checksum. If it differs, the launcher downloads the replacement pack, checks its SHA-256 and asks before installing executable scripts. Only install updates if you trust the branch. The checksum detects a damaged download, and shares the same source as the pack. A failed check leaves the last pack in place. The launcher is an unsigned shell script. The app and its Rust executable stay untouched. Updates that require a different engine or Rust helper need a new build.
+**Play** works offline. The first run copies the app to a user-owned staging folder, places the pack in Contents/Resources/New Haven.pck, signs the local copy with an ad hoc signature and checks it before launch. The launcher starts the copied engine with no arguments. Allow about 150 MB for the copy, with space for another copy during updates. Subsequent launches reuse the verified copy. The original app in Applications still opens the original game. Both builds use the same saves. Keep only one running at a time.
 
-To revert, quit the game and move current.pck out of ~/Library/Application Support/New Haven Updates/valley-v2/ to use the bundled version again. That directory also contains previous.pck after an update. Save data is separate, in ~/Library/Application Support/Godot/app_userdata/New Haven/. Do not run two versions against the same save at once.
+**Check for updates** checks the public desktop/living-valley branch on GitHub. A new pack is checked against the SHA-256 from the same branch. This detects incomplete downloads. Only install updates if you trust the branch, as packs contain executable game scripts. The script asks before installing. A failed staging or signing check preserves the previous pack. The launcher is unsigned and the local copy has no Apple notarisation. A Rust helper or engine change may require a new build.
+
+To revert, quit the game and move current.pck out of ~/Library/Application Support/New Haven Updates/valley-v2/ to use the original courier pack again. The next launch rebuilds the playable copy if needed. Save data is separate, in ~/Library/Application Support/Godot/app_userdata/New Haven/.
 
 ## Take a delivery
 
@@ -67,6 +69,7 @@ cargo test --release
 godot --headless -- --smoke
 godot --headless -- --smoke --clicks
 godot --headless --fixed-fps 12 -- --smoke --courier
+bash test-mac-launcher.sh
 godot
 ```
 
@@ -95,3 +98,5 @@ mkdir -p ../releases
 godot --headless --export-pack Mac ../releases/valley.pck
 shasum -a 256 ../releases/valley.pck | awk '{print $1}' > ../releases/valley.sha256
 ```
+
+The shell test substitutes the Apple tools and a strict executable stub that rejects any launch arguments. For a native acceptance test, use the exported release app on an Apple Silicon Mac, exercise both launcher choices and confirm that Play shows the green courier and Harvest wheat. The editor alone cannot verify release-template launch behaviour. Keep the launcher's initial pack digest pinned to the original New-Haven-Play.zip when publishing future updates.
